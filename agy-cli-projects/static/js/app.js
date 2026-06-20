@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Cache elements
     const refreshBtn = document.getElementById('refresh-btn');
+    const exportBtn = document.getElementById('export-btn');
     const retryBtn = document.getElementById('retry-btn');
     const searchInput = document.getElementById('search-input');
     const tagFilters = document.getElementById('tag-filters');
@@ -38,6 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Event listeners
     refreshBtn.addEventListener('click', () => fetchReleaseNotes(true));
+    exportBtn.addEventListener('click', exportToCSV);
     retryBtn.addEventListener('click', () => fetchReleaseNotes(true));
     
     searchInput.addEventListener('input', (e) => {
@@ -176,6 +178,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="card-top">
                             <span class="badge ${badgeClass}">${update.type}</span>
                             <div class="card-actions">
+                                <button class="btn-icon btn-copy-action" title="Copy clean text to clipboard">
+                                    <i class="fa-regular fa-copy"></i>
+                                </button>
                                 <button class="btn-icon btn-tweet-action" title="Share this update on Twitter">
                                     <i class="fa-brands fa-x-twitter"></i>
                                 </button>
@@ -186,6 +191,24 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <div class="update-description">${update.description}</div>
                     `;
+
+                    // Bind copy button event
+                    const copyBtn = card.querySelector('.btn-copy-action');
+                    copyBtn.addEventListener('click', async () => {
+                        const cleanText = getCleanText(update.description);
+                        try {
+                            await navigator.clipboard.writeText(cleanText);
+                            const copyIcon = copyBtn.querySelector('i');
+                            copyIcon.className = 'fa-solid fa-check';
+                            copyIcon.style.color = 'var(--color-feature)';
+                            setTimeout(() => {
+                                copyIcon.className = 'fa-regular fa-copy';
+                                copyIcon.style.color = '';
+                            }, 2000);
+                        } catch (err) {
+                            console.error('Failed to copy text: ', err);
+                        }
+                    });
 
                     // Bind tweet button event
                     const tweetBtn = card.querySelector('.btn-tweet-action');
@@ -288,5 +311,56 @@ document.addEventListener('DOMContentLoaded', () => {
             progressCircle.style.stroke = '#3b82f6';
             sendTweetBtn.disabled = false;
         }
+    }
+
+    function getFilteredNotes() {
+        let list = [];
+        releaseNotes.forEach(day => {
+            day.updates.forEach(update => {
+                const matchesType = activeFilter === 'all' || update.type.toLowerCase() === activeFilter;
+                const cleanDesc = getCleanText(update.description);
+                const matchesSearch = searchQuery === '' || 
+                    cleanDesc.toLowerCase().includes(searchQuery) ||
+                    update.type.toLowerCase().includes(searchQuery) ||
+                    day.date.toLowerCase().includes(searchQuery);
+
+                if (matchesType && matchesSearch) {
+                    list.push({
+                        date: day.date,
+                        type: update.type,
+                        description: cleanDesc,
+                        link: day.link
+                    });
+                }
+            });
+        });
+        return list;
+    }
+
+    function exportToCSV() {
+        const filtered = getFilteredNotes();
+        if (filtered.length === 0) {
+            alert('No release notes to export.');
+            return;
+        }
+        
+        let csvHeaders = '"Date","Type","Description","Link"\r\n';
+        let csvRows = filtered.map(row => {
+            const date = row.date.replace(/"/g, '""');
+            const type = row.type.replace(/"/g, '""');
+            const description = row.description.replace(/"/g, '""');
+            const link = row.link.replace(/"/g, '""');
+            return `"${date}","${type}","${description}","${link}"`;
+        }).join('\r\n');
+        
+        const blob = new Blob([csvHeaders + csvRows], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", `bigquery_release_notes_${new Date().toISOString().slice(0,10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     }
 });
