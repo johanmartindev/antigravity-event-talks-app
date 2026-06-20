@@ -1,0 +1,15 @@
+[tools]
+node = { version = "lts", postinstall = "npx corepack enable" }
+uv = "latest"
+
+[settings]
+experimental = true
+
+[settings.node]
+corepack = true
+
+[settings.npm]
+package_manager = "pnpm"
+
+[env]
+PROJECT_NAME = "{{ config_root | basename }}"
